@@ -82,7 +82,7 @@ get_aws_profiles() {
         exit 1
     fi
 
-    local profiles=$(grep -E '^\[profile ' "$AWS_CONFIG_FILE" | sed -e 's/^\[profile //g' -e 's/]//g' | sort -u)
+    local profiles=$(grep -E '^\s*\[profile ' "$AWS_CONFIG_FILE" | sed -e 's/^\s*\[profile //g' -e 's/]//g' | sort -u)
 
     if [ -z "$profiles" ]; then
         echo "❌ AWS 설정 파일 ($AWS_CONFIG_FILE)에서 유효한 프로필을 찾을 수 없습니다."
@@ -191,6 +191,43 @@ select_ecs_task() {
     echo "$selected_task_arn"
 }
 
+# 선택된 태스크의 EC2 인스턴스 ID 추출
+get_ec2_instance_id() {
+    local cluster_name="$1"
+    local task_arn="$2"
+
+    echo "🔍 선택된 태스크에서 EC2 인스턴스 ID를 추출하는 중..."
+    local container_instance_arn=$(retry_command aws ecs describe-tasks --cluster "$cluster_name" --tasks "$task_arn" --query 'tasks[0].containerInstanceArn' | jq -r '.')
+
+    if [ -z "$container_instance_arn" ] || [ "$container_instance_arn" == "null" ]; then
+        echo "❌ 선택된 태스크의 컨테이너 인스턴스 ARN을 찾을 수 없습니다."
+        exit 1
+    fi
+
+    local ec2_instance_id=$(retry_command aws ecs describe-container-instances --cluster "$cluster_name" --container-instances "$container_instance_arn" --query 'containerInstances[0].ec2InstanceId' | jq -r '.')
+
+    if [ -z "$ec2_instance_id" ] || [ "$ec2_instance_id" == "null" ]; then
+        echo "❌ 컨테이너 인스턴스에서 EC2 인스턴스 ID를 찾을 수 없습니다."
+        exit 1
+    fi
+    echo "$ec2_instance_id"
+}
+
+# 클립보드에 복사
+copy_to_clipboard() {
+    local text="$1"
+    if [[ "$OSTYPE" == "linux-gnu"* ]]; then
+        echo "$text" | xclip -selection clipboard
+    elif [[ "$OSTYPE" == "darwin"* ]]; then
+        echo "$text" | pbcopy
+    else
+        echo "🚫 지원되지 않는 운영체제입니다. 클립보드 복사 기능을 사용할 수 없습니다."
+        echo "💡 인스턴스 ID: $text"
+        return 1
+    fi
+    echo "✅ '$text' 가 클립보드에 복사되었습니다."
+}
+
 # 메인 로직
 if [ -z "$AWS_VAULT_PROFILE" ]; then
     check_prerequisites
@@ -213,4 +250,9 @@ echo "✅ 입력된 서비스 이름: $service_name"
 selected_task_arn=$(select_ecs_task "$selected_cluster" "$service_name")
 echo "✅ 선택된 태스크 ARN: $selected_task_arn"
 
-# ... (추후 추가될 내용)
+ec2_instance_id=$(get_ec2_instance_id "$selected_cluster" "$selected_task_arn")
+echo "✅ 추출된 EC2 인스턴스 ID: $ec2_instance_id"
+
+copy_to_clipboard "$ec2_instance_id"
+
+echo "🎉 작업이 완료되었습니다!"

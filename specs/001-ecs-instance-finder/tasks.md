@@ -34,8 +34,8 @@ MVP (Minimum Viable Product)를 우선으로 개발하며, 각 사용자 스토�
 *   [x] T015 [US1] 사용자로부터 ECS 서비스 이름을 직접 입력받는 함수 구현 in `ecs-instance-finder.sh`
 *   [x] T016 [US1] 선택된 클러스터 및 입력된 서비스에 대해 "RUNNING" 상태의 EC2 태스크 목록을 가져오는 함수 구현 (Fargate 제외) in `ecs-instance-finder.sh`
 *   [x] T017 [US1] "RUNNING" 상태의 EC2 태스크 목록을 태스크 정의(TaskDef) 및 현재 상태(Status) 정보와 함께 `fzf`로 표시하고 사용자 선택을 받는 함수 구현 in `ecs-instance-finder.sh`
-*   [ ] T018 [US1] 선택된 태스크에서 EC2 인스턴스 ID를 추출하는 함수 구현 in `ecs-instance-finder.sh`
-*   [ ] T019 [US1] 추출된 EC2 인스턴스 ID를 시스템 클립보드에 자동으로 복사하는 함수 구현 in `ecs-instance-finder.sh`
+*   [x] T018 [US1] 선택된 태스크에서 EC2 인스턴스 ID를 추출하는 함수 구현 in `ecs-instance-finder.sh`
+*   [x] T019 [US1] 추출된 EC2 인스턴스 ID를 시스템 클립보드에 자동으로 복사하는 함수 구현 in `ecs-instance-finder.sh`
 
 ## Phase 4: User Story 2 - 사용자 친화적인 안내 및 피드백 (P2)
 
