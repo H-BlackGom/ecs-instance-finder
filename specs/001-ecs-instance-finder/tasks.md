@@ -47,9 +47,9 @@ MVP (Minimum Viable Product)를 우선으로 개발하며, 각 사용자 스토�
 
 ## Final Phase: Polish & Cross-Cutting Concerns
 
-*   [ ] T022 [P] 빈 목록(프로필, 클러스터, 태스크)에 대한 에러 처리 및 사용자 피드백 개선 in `ecs-instance-finder.sh`
-*   [ ] T023 [P] 전반적인 오류 메시지 및 사용자 피드백 개선 in `ecs-instance-finder.sh`
-*   [ ] T024 [P] 스크립트 코드 가독성 및 주석 개선 in `ecs-instance-finder.sh`
+*   [x] T022 [P] 빈 목록(프로필, 클러스터, 태스크)에 대한 에러 처리 및 사용자 피드백 개선 in `ecs-instance-finder.sh`
+*   [x] T023 [P] 전반적인 오류 메시지 및 사용자 피드백 개선 in `ecs-instance-finder.sh`
+*   [x] T024 [P] 스크립트 코드 가독성 및 주석 개선 in `ecs-instance-finder.sh`
 
 ## Dependencies
 
