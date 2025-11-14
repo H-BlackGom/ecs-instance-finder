@@ -150,7 +150,6 @@ select_ecs_cluster() {
 # ECS 서비스 이름 입력
 get_ecs_service_name() {
     echo "✨ ECS 서비스 이름을 입력하세요:" >&2
-    stty sane # Reset terminal settings
     read -r service_name
     if [ -z "$service_name" ]; then
         echo "❌ 서비스 이름이 입력되지 않았습니다. 스크립트를 종료합니다." >&2
