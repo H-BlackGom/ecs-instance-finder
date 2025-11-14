@@ -40,7 +40,8 @@ check_prerequisites() {
             missing_tools+=("xclip")
         fi
     elif [[ "$OSTYPE" == "darwin"* ]]; then
-        if ! command -v pbcopy &> /dev/null; then
+        if ! command -v pbcopy &> /dev/null;
+ then
             # pbcopy is usually available on macOS, but check just in case
             missing_tools+=("pbcopy")
         fi
@@ -229,12 +230,19 @@ copy_to_clipboard() {
 }
 
 # 메인 로직
-if [ -z "$AWS_VAULT_PROFILE" ]; then
+# Check if we are already in an aws-vault session or if a profile was explicitly passed
+if [ -z "$AWS_VAULT_PROFILE" ] && [[ "$1" != "--profile-selected" ]]; then
     check_prerequisites
     profiles=$(get_aws_profiles)
     selected_profile=$(select_profile "$profiles")
     echo "🚀 $selected_profile 프로필로 AWS 세션을 시작합니다. (SSO 인증이 필요할 수 있습니다.)" >&2
-    exec aws-vault exec "$selected_profile" -- "$0" "$@"
+    exec aws-vault exec "$selected_profile" -- "$0" --profile-selected "$selected_profile" "$@"
+fi
+
+# If a profile was explicitly passed, use it
+if [[ "$1" == "--profile-selected" ]]; then
+    AWS_VAULT_PROFILE="$2" # Set AWS_VAULT_PROFILE from the argument
+    shift 2 # Remove --profile-selected and its value from arguments
 fi
 
 # aws-vault 세션 내에서 실행될 로직
