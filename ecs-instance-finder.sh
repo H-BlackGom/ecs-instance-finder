@@ -81,7 +81,7 @@ get_aws_profiles() {
         exit 1
     fi
 
-    local profiles=$(grep -E '\[profile ' "$AWS_CONFIG_FILE" | sed -e 's/\[profile //g' -e 's/\]//g' | sort -u)
+    local profiles=$(grep -E '^\[profile ' "$AWS_CONFIG_FILE" | sed -e 's/^\[profile //g' -e 's/]//g' | sort -u)
 
     if [ -z "$profiles" ]; then
         echo "❌ AWS 설정 파일 ($AWS_CONFIG_FILE)에서 유효한 프로필을 찾을 수 없습니다."
@@ -104,6 +104,37 @@ select_profile() {
     echo "$selected_profile"
 }
 
+# ECS 클러스터 목록 가져오기
+get_ecs_clusters() {
+    echo "🔍 ECS 클러스터 목록을 가져오는 중..."
+    local clusters_json=$(retry_command aws ecs list-clusters --query 'clusterArns[]' | jq -r '.[]')
+
+    if [ -z "$clusters_json" ]; then
+        echo "❌ ECS 클러스터를 찾을 수 없습니다."
+        exit 1
+    fi
+
+    local cluster_names=""
+    for arn in $clusters_json; do
+        cluster_name=$(echo "$arn" | awk -F'/' '{print $NF}')
+        cluster_names+="$cluster_name\n"
+    done
+    echo -e "$cluster_names" | sort -u
+}
+
+# ECS 클러스터 선택
+select_ecs_cluster() {
+    local clusters="$1"
+    echo "✨ ECS 클러스터를 선택하세요:"
+    local selected_cluster=$(echo "$clusters" | fzf --prompt="클러스터 선택 > ")
+
+    if [ -z "$selected_cluster" ]; then
+        echo "❌ 클러스터가 선택되지 않았습니다. 스크립트를 종료합니다."
+        exit 1
+    fi
+    echo "$selected_cluster"
+}
+
 # 메인 로직
 if [ -z "$AWS_VAULT_PROFILE" ]; then
     check_prerequisites
@@ -115,4 +146,9 @@ fi
 
 # aws-vault 세션 내에서 실행될 로직
 echo "✅ AWS 세션이 $AWS_VAULT_PROFILE 프로필로 시작되었습니다."
+
+clusters=$(get_ecs_clusters)
+selected_cluster=$(select_ecs_cluster "$clusters")
+echo "✅ 선택된 클러스터: $selected_cluster"
+
 # ... (추후 추가될 내용)
