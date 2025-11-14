@@ -39,18 +39,17 @@ check_prerequisites() {
             missing_tools+=("xclip")
         fi
     elif [[ "$OSTYPE" == "darwin"* ]]; then
-        if ! command -v pbcopy &> /dev/null;
- then
+        if ! command -v pbcopy &> /dev/null; then
             # pbcopy is usually available on macOS, but check just in case
             missing_tools+=("pbcopy")
         fi
     else
-        echo "🚫 지원되지 않는 운영체제입니다. 클립보드 복사 기능을 사용할 수 없습니다."
+        echo "🚫 지원되지 않는 운영체제입니다. 클립보드 복사 기능을 사용할 수 없습니다." >&2
     fi
 
     if [ ${#missing_tools[@]} -gt 0 ]; then
-        echo "❌ 다음 필수 도구가 설치되어 있지 않습니다: ${missing_tools[*]}"
-        echo "💡 도구를 설치한 후 다시 시도해 주세요."
+        echo "❌ 다음 필수 도구가 설치되어 있지 않습니다: ${missing_tools[*]}" >&2
+        echo "💡 도구를 설치한 후 다시 시도해 주세요." >&2
         exit 1
     fi
 }
@@ -77,16 +76,16 @@ retry_command() {
 # AWS 프로필 목록 가져오기 및 유효성 검사
 get_aws_profiles() {
     if [ ! -f "$AWS_CONFIG_FILE" ]; then
-        echo "❌ AWS 설정 파일 ($AWS_CONFIG_FILE)을 찾을 수 없습니다."
-        echo "💡 AWS CLI를 설정하거나 파일을 생성한 후 다시 시도해 주세요."
+        echo "❌ AWS 설정 파일 ($AWS_CONFIG_FILE)을 찾을 수 없습니다." >&2
+        echo "💡 AWS CLI를 설정하거나 파일을 생성한 후 다시 시도해 주세요." >&2
         exit 1
     fi
 
     local profiles=$(grep -E '^\s*\[profile ' "$AWS_CONFIG_FILE" | sed -e 's/^\s*\[profile //g' -e 's/]//g' | sort -u)
 
     if [ -z "$profiles" ]; then
-        echo "❌ AWS 설정 파일 ($AWS_CONFIG_FILE)에서 유효한 프로필을 찾을 수 없습니다."
-        echo "💡 프로필을 설정한 후 다시 시도해 주세요."
+        echo "❌ AWS 설정 파일 ($AWS_CONFIG_FILE)에서 유효한 프로필을 찾을 수 없습니다." >&2
+        echo "💡 프로필을 설정한 후 다시 시도해 주세요." >&2
         exit 1
     fi
     echo "$profiles"
@@ -95,11 +94,11 @@ get_aws_profiles() {
 # AWS 프로필 선택
 select_profile() {
     local profiles="$1"
-    echo "✨ AWS 프로필을 선택하세요:"
+    echo "✨ AWS 프로필을 선택하세요:" >&2
     local selected_profile=$(echo "$profiles" | fzf --prompt="프로필 선택 > ")
 
     if [ -z "$selected_profile" ]; then
-        echo "❌ 프로필이 선택되지 않았습니다. 스크립트를 종료합니다."
+        echo "❌ 프로필이 선택되지 않았습니다. 스크립트를 종료합니다." >&2
         exit 1
     fi
     echo "$selected_profile"
@@ -107,11 +106,11 @@ select_profile() {
 
 # ECS 클러스터 목록 가져오기
 get_ecs_clusters() {
-    echo "🔍 ECS 클러스터 목록을 가져오는 중..."
+    echo "🔍 ECS 클러스터 목록을 가져오는 중..." >&2
     local clusters_json=$(retry_command aws ecs list-clusters --query 'clusterArns[]' | jq -r '.[]')
 
     if [ -z "$clusters_json" ]; then
-        echo "❌ ECS 클러스터를 찾을 수 없습니다."
+        echo "❌ ECS 클러스터를 찾을 수 없습니다." >&2
         exit 1
     fi
 
@@ -126,11 +125,11 @@ get_ecs_clusters() {
 # ECS 클러스터 선택
 select_ecs_cluster() {
     local clusters="$1"
-    echo "✨ ECS 클러스터를 선택하세요:"
+    echo "✨ ECS 클러스터를 선택하세요:" >&2
     local selected_cluster=$(echo "$clusters" | fzf --prompt="클러스터 선택 > ")
 
     if [ -z "$selected_cluster" ]; then
-        echo "❌ 클러스터가 선택되지 않았습니다. 스크립트를 종료합니다."
+        echo "❌ 클러스터가 선택되지 않았습니다. 스크립트를 종료합니다." >&2
         exit 1
     fi
     echo "$selected_cluster"
@@ -138,10 +137,10 @@ select_ecs_cluster() {
 
 # ECS 서비스 이름 입력
 get_ecs_service_name() {
-    echo "✨ ECS 서비스 이름을 입력하세요:"
+    echo "✨ ECS 서비스 이름을 입력하세요:" >&2
     read -r service_name
     if [ -z "$service_name" ]; then
-        echo "❌ 서비스 이름이 입력되지 않았습니다. 스크립트를 종료합니다."
+        echo "❌ 서비스 이름이 입력되지 않았습니다. 스크립트를 종료합니다." >&2
         exit 1
     fi
     echo "$service_name"
@@ -152,11 +151,11 @@ select_ecs_task() {
     local cluster_name="$1"
     local service_name="$2"
 
-    echo "🔍 '$cluster_name' 클러스터의 '$service_name' 서비스에서 'RUNNING' 상태의 EC2 태스크 목록을 가져오는 중..."
+    echo "🔍 '$cluster_name' 클러스터의 '$service_name' 서비스에서 'RUNNING' 상태의 EC2 태스크 목록을 가져오는 중..." >&2
     local tasks_json=$(retry_command aws ecs list-tasks --cluster "$cluster_name" --service-name "$service_name" --desired-status RUNNING --query 'taskArns[]' | jq -r '.[]')
 
     if [ -z "$tasks_json" ]; then
-        echo "❌ '$cluster_name' 클러스터의 '$service_name' 서비스에서 'RUNNING' 상태의 EC2 태스크를 찾을 수 없습니다."
+        echo "❌ '$cluster_name' 클러스터의 '$service_name' 서비스에서 'RUNNING' 상태의 EC2 태스크를 찾을 수 없습니다." >&2
         exit 1
     fi
 
@@ -175,15 +174,15 @@ select_ecs_task() {
     done
 
     if [ -z "$task_details" ]; then
-        echo "❌ '$cluster_name' 클러스터의 '$service_name' 서비스에서 'RUNNING' 상태의 EC2 태스크를 찾을 수 없습니다."
+        echo "❌ '$cluster_name' 클러스터의 '$service_name' 서비스에서 'RUNNING' 상태의 EC2 태스크를 찾을 수 없습니다." >&2
         exit 1
     fi
 
-    echo "✨ EC2 태스크를 선택하세요 (TaskDef, Status 정보 포함):"
+    echo "✨ EC2 태스크를 선택하세요 (TaskDef, Status 정보 포함):" >&2
     local selected_task_line=$(echo -e "$task_details" | fzf --prompt="태스크 선택 > ")
 
     if [ -z "$selected_task_line" ]; then
-        echo "❌ 태스크가 선택되지 않았습니다. 스크립트를 종료합니다."
+        echo "❌ 태스크가 선택되지 않았습니다. 스크립트를 종료합니다." >&2
         exit 1
     fi
 
@@ -196,18 +195,18 @@ get_ec2_instance_id() {
     local cluster_name="$1"
     local task_arn="$2"
 
-    echo "🔍 선택된 태스크에서 EC2 인스턴스 ID를 추출하는 중..."
+    echo "🔍 선택된 태스크에서 EC2 인스턴스 ID를 추출하는 중..." >&2
     local container_instance_arn=$(retry_command aws ecs describe-tasks --cluster "$cluster_name" --tasks "$task_arn" --query 'tasks[0].containerInstanceArn' | jq -r '.')
 
     if [ -z "$container_instance_arn" ] || [ "$container_instance_arn" == "null" ]; then
-        echo "❌ 선택된 태스크의 컨테이너 인스턴스 ARN을 찾을 수 없습니다."
+        echo "❌ 선택된 태스크의 컨테이너 인스턴스 ARN을 찾을 수 없습니다." >&2
         exit 1
     fi
 
     local ec2_instance_id=$(retry_command aws ecs describe-container-instances --cluster "$cluster_name" --container-instances "$container_instance_arn" --query 'containerInstances[0].ec2InstanceId' | jq -r '.')
 
     if [ -z "$ec2_instance_id" ] || [ "$ec2_instance_id" == "null" ]; then
-        echo "❌ 컨테이너 인스턴스에서 EC2 인스턴스 ID를 찾을 수 없습니다."
+        echo "❌ 컨테이너 인스턴스에서 EC2 인스턴스 ID를 찾을 수 없습니다." >&2
         exit 1
     fi
     echo "$ec2_instance_id"
@@ -221,11 +220,11 @@ copy_to_clipboard() {
     elif [[ "$OSTYPE" == "darwin"* ]]; then
         echo "$text" | pbcopy
     else
-        echo "🚫 지원되지 않는 운영체제입니다. 클립보드 복사 기능을 사용할 수 없습니다."
-        echo "💡 인스턴스 ID: $text"
+        echo "🚫 지원되지 않는 운영체제입니다. 클립보드 복사 기능을 사용할 수 없습니다." >&2
+        echo "💡 인스턴스 ID: $text" >&2
         return 1
     fi
-    echo "✅ '$text' 가 클립보드에 복사되었습니다."
+    echo "✅ '$text' 가 클립보드에 복사되었습니다." >&2
 }
 
 # 메인 로직
@@ -233,26 +232,26 @@ if [ -z "$AWS_VAULT_PROFILE" ]; then
     check_prerequisites
     profiles=$(get_aws_profiles)
     selected_profile=$(select_profile "$profiles")
-    echo "🚀 $selected_profile 프로필로 AWS 세션을 시작합니다..."
+    echo "🚀 $selected_profile 프로필로 AWS 세션을 시작합니다. (SSO 인증이 필요할 수 있습니다.)" >&2
     exec aws-vault exec "$selected_profile" -- "$0" "$@"
 fi
 
 # aws-vault 세션 내에서 실행될 로직
-echo "✅ AWS 세션이 $AWS_VAULT_PROFILE 프로필로 시작되었습니다."
+echo "✅ AWS 세션이 $AWS_VAULT_PROFILE 프로필로 시작되었습니다." >&2
 
 clusters=$(get_ecs_clusters)
 selected_cluster=$(select_ecs_cluster "$clusters")
-echo "✅ 선택된 클러스터: $selected_cluster"
+echo "✅ 선택된 클러스터: $selected_cluster" >&2
 
 service_name=$(get_ecs_service_name)
-echo "✅ 입력된 서비스 이름: $service_name"
+echo "✅ 입력된 서비스 이름: $service_name" >&2
 
 selected_task_arn=$(select_ecs_task "$selected_cluster" "$service_name")
-echo "✅ 선택된 태스크 ARN: $selected_task_arn"
+echo "✅ 선택된 태스크 ARN: $selected_task_arn" >&2
 
 ec2_instance_id=$(get_ec2_instance_id "$selected_cluster" "$selected_task_arn")
-echo "✅ 추출된 EC2 인스턴스 ID: $ec2_instance_id"
+echo "✅ 추출된 EC2 인스턴스 ID: $ec2_instance_id" >&2
 
 copy_to_clipboard "$ec2_instance_id"
 
-echo "🎉 작업이 완료되었습니다!"
+echo "🎉 작업이 완료되었습니다!" >&2
