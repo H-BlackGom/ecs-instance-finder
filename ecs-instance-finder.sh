@@ -1,4 +1,5 @@
 #!/bin/bash
+set -x # Debugging output enabled
 
 # ECS 인스턴스 파인더 스크립트
 
