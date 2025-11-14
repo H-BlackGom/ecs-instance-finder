@@ -3,7 +3,9 @@
 # ECS 인스턴스 파인더 스크립트
 
 # 전역 변수 및 설정
-# ... (추후 추가될 내용)
+AWS_CONFIG_FILE="$HOME/.aws/config"
+MAX_RETRIES=3
+RETRY_DELAY=2 # seconds
 
 # 함수 정의
 
@@ -52,8 +54,44 @@ check_prerequisites() {
     fi
 }
 
-# ... (추후 추가될 내용)
+# AWS API 호출 재시도 로직
+retry_command() {
+    local cmd="$@"
+    local n=0
+    until [ "$n" -ge "$MAX_RETRIES" ]; do
+        output=$(eval "$cmd" 2>&1)
+        if [ $? -eq 0 ]; then
+            echo "$output"
+            return 0
+        fi
+        n=$((n+1))
+        echo "⚠️ 명령어 실패 (재시도 $n/$MAX_RETRIES): $cmd" >&2
+        sleep "$RETRY_DELAY"
+    done
+    echo "❌ 명령어 $cmd 가 $MAX_RETRIES 번 시도 후에도 실패했습니다." >&2
+    echo "$output" >&2 # 마지막 실패 출력
+    return 1
+}
+
+# AWS 프로필 목록 가져오기 및 유효성 검사
+get_aws_profiles() {
+    if [ ! -f "$AWS_CONFIG_FILE" ]; then
+        echo "❌ AWS 설정 파일 ($AWS_CONFIG_FILE)을 찾을 수 없습니다."
+        echo "💡 AWS CLI를 설정하거나 파일을 생성한 후 다시 시도해 주세요."
+        exit 1
+    fi
+
+    local profiles=$(grep -E '\[profile ' "$AWS_CONFIG_FILE" | sed -e 's/\[profile //g' -e 's/\]//g' | sort -u)
+
+    if [ -z "$profiles" ]; then
+        echo "❌ AWS 설정 파일 ($AWS_CONFIG_FILE)에서 유효한 프로필을 찾을 수 없습니다."
+        echo "💡 프로필을 설정한 후 다시 시도해 주세요."
+        exit 1
+    fi
+    echo "$profiles"
+}
 
 # 메인 로직
 check_prerequisites
+profiles=$(get_aws_profiles)
 # ... (추후 추가될 내용)

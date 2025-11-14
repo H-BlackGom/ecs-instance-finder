@@ -18,8 +18,8 @@ MVP (Minimum Viable Product)를 우선으로 개발하며, 각 사용자 스토�
 *   [x] T005 `jq` 설치 여부 확인 및 미설치 시 오류 메시지 출력 및 재시도 안내 로직 구현 in `ecs-instance-finder.sh`
 *   [x] T006 `aws cli` 설치 여부 확인 및 미설치 시 오류 메시지 출력 및 재시도 안내 로직 구현 in `ecs-instance-finder.sh`
 *   [x] T007 `xclip` 또는 `pbcopy` 설치 여부 확인 및 미설치 시 오류 메시지 출력 및 재시도 안내 로직 구현 in `ecs-instance-finder.sh`
-*   [ ] T008 `~/.aws/config` 파일 존재 여부 및 유효한 프로필 확인 로직 구현 in `ecs-instance-finder.sh`
-*   [ ] T009 AWS API 호출 실패 시 몇 차례 자동으로 재시도하는 로직 구현 in `ecs-instance-finder.sh`
+*   [x] T008 `~/.aws/config` 파일 존재 여부 및 유효한 프로필 확인 로직 구현 in `ecs-instance-finder.sh`
+*   [x] T009 AWS API 호출 실패 시 몇 차례 자동으로 재시도하는 로직 구현 in `ecs-instance-finder.sh`
 
 ## Phase 3: User Story 1 - ECS 인스턴스 ID 찾기 및 복사 (P1)
 
