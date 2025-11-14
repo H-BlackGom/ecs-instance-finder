@@ -40,8 +40,7 @@ check_prerequisites() {
             missing_tools+=("xclip")
         fi
     elif [[ "$OSTYPE" == "darwin"* ]]; then
-        if ! command -v pbcopy &> /dev/null;
- then
+        if ! command -v pbcopy &> /dev/null; then
             # pbcopy is usually available on macOS, but check just in case
             missing_tools+=("pbcopy")
         fi
@@ -60,18 +59,29 @@ check_prerequisites() {
 retry_command() {
     local cmd="$@"
     local n=0
+    local stdout_output=""
+    local stderr_output=""
     until [ "$n" -ge "$MAX_RETRIES" ]; do
-        output=$(eval "$cmd" 2>&1)
-        if [ $? -eq 0 ]; then
-            echo "$output"
+        # Temporarily disable set -x for the command execution
+        # Capture stdout to stdout_output, stderr to stderr_output
+        # Using a temporary file for stderr to avoid issues with process substitution and eval
+        local temp_stderr=$(mktemp)
+        stdout_output=$( (set +x; eval "$cmd") 2>"$temp_stderr" )
+        local exit_code=$?
+        stderr_output=$(cat "$temp_stderr")
+        rm "$temp_stderr"
+
+        if [ "$exit_code" -eq 0 ]; then
+            echo "$stdout_output"
             return 0
         fi
         n=$((n+1))
         echo "⚠️ 명령어 실패 (재시도 $n/$MAX_RETRIES): $cmd" >&2
+        echo "$stderr_output" >&2 # Print captured stderr
         sleep "$RETRY_DELAY"
     done
     echo "❌ 명령어 $cmd 가 $MAX_RETRIES 번 시도 후에도 실패했습니다." >&2
-    echo "$output" >&2 # 마지막 실패 출력
+    echo "$stderr_output" >&2 # 마지막 실패 출력
     return 1
 }
 
