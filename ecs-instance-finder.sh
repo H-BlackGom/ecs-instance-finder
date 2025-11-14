@@ -40,7 +40,8 @@ check_prerequisites() {
             missing_tools+=("xclip")
         fi
     elif [[ "$OSTYPE" == "darwin"* ]]; then
-        if ! command -v pbcopy &> /dev/null; then
+        if ! command -v pbcopy &> /dev/null;
+         then
             # pbcopy is usually available on macOS, but check just in case
             missing_tools+=("pbcopy")
         fi
@@ -126,7 +127,8 @@ get_ecs_clusters() {
     fi
 
     local cluster_names=""
-    for arn in $clusters_json; do
+    for arn in $clusters_json;
+     do
         cluster_name=$(echo "$arn" | awk -F'/' '{print $NF}')
         cluster_names+="$cluster_name\n"
     done
@@ -149,6 +151,7 @@ select_ecs_cluster() {
 # ECS 서비스 이름 입력
 get_ecs_service_name() {
     echo "✨ ECS 서비스 이름을 입력하세요:" >&2
+    stty sane # Reset terminal settings
     read -r service_name
     if [ -z "$service_name" ]; then
         echo "❌ 서비스 이름이 입력되지 않았습니다. 스크립트를 종료합니다." >&2
@@ -171,7 +174,8 @@ select_ecs_task() {
     fi
 
     local task_details=""
-    for task_arn in $tasks_json; do
+    for task_arn in $tasks_json;
+     do
         local task_info=$(retry_command aws ecs describe-tasks --cluster "$cluster_name" --tasks "$task_arn" --query 'tasks[0]' | jq -r '{taskDefinitionArn, lastStatus, launchType, containerInstanceArn}')
         local task_def_arn=$(echo "$task_info" | jq -r '.taskDefinitionArn')
         local task_def_name=$(echo "$task_def_arn" | awk -F'/' '{print $NF}' | awk -F':' '{print $1}')
