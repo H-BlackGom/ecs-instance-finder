@@ -8,7 +8,7 @@ MVP (Minimum Viable Product)를 우선으로 개발하며, 각 사용자 스토�
 
 ## Phase 1: Setup
 
-*   [ ] T001 `ecs-instance-finder.sh` 스크립트 파일 생성 in `ecs-instance-finder.sh`
+*   [x] T001 `ecs-instance-finder.sh` 스크립트 파일 생성 in `ecs-instance-finder.sh`
 *   [ ] T002 `ecs-instance-finder.sh` 파일에 실행 권한 부여 in `ecs-instance-finder.sh`
 
 ## Phase 2: Foundational Tasks
