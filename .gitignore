@@ -1,0 +1,12 @@
+# General ignores
+.DS_Store
+Thumbs.db
+*.log
+.env*
+.vscode/
+.idea/
+
+# Bash specific ignores
+*.sh~
+*.bak
+*.tmp
