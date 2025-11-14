@@ -26,8 +26,8 @@ MVP (Minimum Viable Product)를 우선으로 개발하며, 각 사용자 스토�
 **목표**: 사용자가 AWS 프로필 선택부터 EC2 인스턴스 ID 클립보드 복사까지의 전체 과정을 완료할 수 있도록 합니다.
 **독립 테스트 기준**: 스크립트를 실행하여 AWS 프로필 선택부터 EC2 인스턴스 ID 클립보드 복사까지의 전체 흐름이 성공적으로 작동하는지 확인합니다.
 
-*   [ ] T010 [US1] `~/.aws/config` 파일에서 AWS 프로필 목록을 읽어오는 함수 구현 in `ecs-instance-finder.sh`
-*   [ ] T011 [US1] `fzf`를 사용하여 AWS 프로필 목록을 표시하고 사용자 선택을 받는 함수 구현 in `ecs-instance-finder.sh`
+*   [x] T010 [US1] `~/.aws/config` 파일에서 AWS 프로필 목록을 읽어오는 함수 구현 in `ecs-instance-finder.sh`
+*   [x] T011 [US1] `fzf`를 사용하여 AWS 프로필 목록을 표시하고 사용자 선택을 받는 함수 구현 in `ecs-instance-finder.sh`
 *   [ ] T012 [US1] 선택된 AWS 프로필로 `aws-vault exec` 명령을 실행하여 인증 세션을 시작하는 로직 구현 in `ecs-instance-finder.sh`
 *   [ ] T013 [US1] AWS CLI를 사용하여 ECS 클러스터 목록을 가져오는 함수 구현 in `ecs-instance-finder.sh`
 *   [ ] T014 [US1] `fzf`를 사용하여 ECS 클러스터 목록을 표시하고 사용자 선택을 받는 함수 구현 in `ecs-instance-finder.sh`

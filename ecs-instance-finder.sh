@@ -91,7 +91,21 @@ get_aws_profiles() {
     echo "$profiles"
 }
 
+# AWS 프로필 선택
+select_profile() {
+    local profiles="$1"
+    echo "✨ AWS 프로필을 선택하세요:"
+    local selected_profile=$(echo "$profiles" | fzf --prompt="프로필 선택 > ")
+
+    if [ -z "$selected_profile" ]; then
+        echo "❌ 프로필이 선택되지 않았습니다. 스크립트를 종료합니다."
+        exit 1
+    fi
+    echo "$selected_profile"
+}
+
 # 메인 로직
 check_prerequisites
 profiles=$(get_aws_profiles)
+selected_profile=$(select_profile "$profiles")
 # ... (추후 추가될 내용)
