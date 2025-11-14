@@ -39,7 +39,8 @@ check_prerequisites() {
             missing_tools+=("xclip")
         fi
     elif [[ "$OSTYPE" == "darwin"* ]]; then
-        if ! command -v pbcopy &> /dev/null; then
+        if ! command -v pbcopy &> /dev/null;
+ then
             # pbcopy is usually available on macOS, but check just in case
             missing_tools+=("pbcopy")
         fi
@@ -135,6 +136,61 @@ select_ecs_cluster() {
     echo "$selected_cluster"
 }
 
+# ECS 서비스 이름 입력
+get_ecs_service_name() {
+    echo "✨ ECS 서비스 이름을 입력하세요:"
+    read -r service_name
+    if [ -z "$service_name" ]; then
+        echo "❌ 서비스 이름이 입력되지 않았습니다. 스크립트를 종료합니다."
+        exit 1
+    fi
+    echo "$service_name"
+}
+
+# ECS 태스크 목록 가져오기 및 선택
+select_ecs_task() {
+    local cluster_name="$1"
+    local service_name="$2"
+
+    echo "🔍 '$cluster_name' 클러스터의 '$service_name' 서비스에서 'RUNNING' 상태의 EC2 태스크 목록을 가져오는 중..."
+    local tasks_json=$(retry_command aws ecs list-tasks --cluster "$cluster_name" --service-name "$service_name" --desired-status RUNNING --query 'taskArns[]' | jq -r '.[]')
+
+    if [ -z "$tasks_json" ]; then
+        echo "❌ '$cluster_name' 클러스터의 '$service_name' 서비스에서 'RUNNING' 상태의 EC2 태스크를 찾을 수 없습니다."
+        exit 1
+    fi
+
+    local task_details=""
+    for task_arn in $tasks_json; do
+        local task_info=$(retry_command aws ecs describe-tasks --cluster "$cluster_name" --tasks "$task_arn" --query 'tasks[0]' | jq -r '{taskDefinitionArn, lastStatus, launchType, containerInstanceArn}')
+        local task_def_arn=$(echo "$task_info" | jq -r '.taskDefinitionArn')
+        local task_def_name=$(echo "$task_def_arn" | awk -F'/' '{print $NF}' | awk -F':' '{print $1}')
+        local last_status=$(echo "$task_info" | jq -r '.lastStatus')
+        local launch_type=$(echo "$task_info" | jq -r '.launchType')
+
+        # Fargate 태스크 제외
+        if [ "$launch_type" == "EC2" ]; then
+            task_details+="$task_arn | TaskDef: $task_def_name | Status: $last_status\n"
+        fi
+    done
+
+    if [ -z "$task_details" ]; then
+        echo "❌ '$cluster_name' 클러스터의 '$service_name' 서비스에서 'RUNNING' 상태의 EC2 태스크를 찾을 수 없습니다."
+        exit 1
+    fi
+
+    echo "✨ EC2 태스크를 선택하세요 (TaskDef, Status 정보 포함):"
+    local selected_task_line=$(echo -e "$task_details" | fzf --prompt="태스크 선택 > ")
+
+    if [ -z "$selected_task_line" ]; then
+        echo "❌ 태스크가 선택되지 않았습니다. 스크립트를 종료합니다."
+        exit 1
+    fi
+
+    local selected_task_arn=$(echo "$selected_task_line" | awk '{print $1}')
+    echo "$selected_task_arn"
+}
+
 # 메인 로직
 if [ -z "$AWS_VAULT_PROFILE" ]; then
     check_prerequisites
@@ -150,5 +206,11 @@ echo "✅ AWS 세션이 $AWS_VAULT_PROFILE 프로필로 시작되었습니다."
 clusters=$(get_ecs_clusters)
 selected_cluster=$(select_ecs_cluster "$clusters")
 echo "✅ 선택된 클러스터: $selected_cluster"
+
+service_name=$(get_ecs_service_name)
+echo "✅ 입력된 서비스 이름: $service_name"
+
+selected_task_arn=$(select_ecs_task "$selected_cluster" "$service_name")
+echo "✅ 선택된 태스크 ARN: $selected_task_arn"
 
 # ... (추후 추가될 내용)
