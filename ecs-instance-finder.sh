@@ -105,7 +105,14 @@ select_profile() {
 }
 
 # 메인 로직
-check_prerequisites
-profiles=$(get_aws_profiles)
-selected_profile=$(select_profile "$profiles")
+if [ -z "$AWS_VAULT_PROFILE" ]; then
+    check_prerequisites
+    profiles=$(get_aws_profiles)
+    selected_profile=$(select_profile "$profiles")
+    echo "🚀 $selected_profile 프로필로 AWS 세션을 시작합니다..."
+    exec aws-vault exec "$selected_profile" -- "$0" "$@"
+fi
+
+# aws-vault 세션 내에서 실행될 로직
+echo "✅ AWS 세션이 $AWS_VAULT_PROFILE 프로필로 시작되었습니다."
 # ... (추후 추가될 내용)
