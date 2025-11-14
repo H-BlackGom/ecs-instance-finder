@@ -64,7 +64,6 @@ retry_command() {
     until [ "$n" -ge "$MAX_RETRIES" ]; do
         # Temporarily disable set -x for the command execution
         # Capture stdout to stdout_output, stderr to stderr_output
-        # Using a temporary file for stderr to avoid issues with process substitution and eval
         local temp_stderr=$(mktemp)
         stdout_output=$( (set +x; eval "$cmd") 2>"$temp_stderr" )
         local exit_code=$?
@@ -198,7 +197,14 @@ select_ecs_task() {
         exit 1
     fi
 
-    local selected_task_arn=$(echo "$selected_task_line" | awk '{print $1}')
+    # Extract the ARN, ensuring no leading/trailing whitespace or extra characters
+    local selected_task_arn=$(echo "$selected_task_line" | awk -F'|' '{print $1}' | xargs) # Use awk with pipe delimiter and xargs to trim whitespace
+
+    if [ -z "$selected_task_arn" ]; then
+        echo "❌ 선택된 태스크에서 유효한 ARN을 추출할 수 없습니다. 스크립트를 종료합니다." >&2
+        exit 1
+    fi
+
     echo "$selected_task_arn"
 }
 
