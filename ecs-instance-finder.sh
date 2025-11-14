@@ -127,8 +127,7 @@ get_ecs_clusters() {
     fi
 
     local cluster_names=""
-    for arn in $clusters_json;
-     do
+    for arn in $clusters_json; do
         cluster_name=$(echo "$arn" | awk -F'/' '{print $NF}')
         cluster_names+="$cluster_name\n"
     done
@@ -174,8 +173,7 @@ select_ecs_task() {
     fi
 
     local task_details=""
-    for task_arn in $tasks_json;
-     do
+    for task_arn in $tasks_json; do
         local task_info=$(retry_command aws ecs describe-tasks --cluster "$cluster_name" --tasks "$task_arn" --query 'tasks[0]' | jq -r '{taskDefinitionArn, lastStatus, launchType, containerInstanceArn}')
         local task_def_arn=$(echo "$task_info" | jq -r '.taskDefinitionArn')
         local task_def_name=$(echo "$task_def_arn" | awk -F'/' '{print $NF}' | awk -F':' '{print $1}')
