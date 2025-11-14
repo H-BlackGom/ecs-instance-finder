@@ -42,8 +42,8 @@ MVP (Minimum Viable Product)를 우선으로 개발하며, 각 사용자 스토�
 **목표**: 스크립트의 각 단계에서 명확한 안내 문구와 이모지를 통해 시각적인 피드백을 제공합니다.
 **독립 테스트 기준**: 스크립트의 각 단계별 안내 문구와 이모지 표시 여부 및 적절성을 확인합니다.
 
-*   [ ] T020 [US2] 각 단계(프로필 선택, 서비스 이름 입력, 클러스터/태스크 선택)에 명확한 안내 문구 추가 in `ecs-instance-finder.sh`
-*   [ ] T021 [US2] 안내 및 에러 메시지에 이모지를 활용하여 시각적인 피드백 강화 in `ecs-instance-finder.sh`
+*   [x] T020 [US2] 각 단계(프로필 선택, 서비스 이름 입력, 클러스터/태스크 선택)에 명확한 안내 문구 추가 in `ecs-instance-finder.sh`
+*   [x] T021 [US2] 안내 및 에러 메시지에 이모지를 활용하여 시각적인 피드백 강화 in `ecs-instance-finder.sh`
 
 ## Final Phase: Polish & Cross-Cutting Concerns
 
