@@ -111,7 +111,8 @@ select_profile() {
 
     if [ -z "$selected_profile" ]; then
         echo "❌ 프로필이 선택되지 않았습니다. 스크립트를 종료합니다." >&2
-        exit 1
+        echo "" # Return empty string instead of exiting
+        return 0 # Exit the function successfully, but with an empty output
     fi
     echo "$selected_profile"
 }
@@ -131,7 +132,7 @@ get_ecs_clusters() {
         cluster_name=$(echo "$arn" | awk -F'/' '{print $NF}')
         cluster_names+="$cluster_name\n"
     done
-    echo -e "$cluster_names" | sort -u
+    echo -e "$cluster_names" | grep -v '^\s*$' | sort -u
 }
 
 # ECS 클러스터 선택
@@ -142,70 +143,91 @@ select_ecs_cluster() {
 
     if [ -z "$selected_cluster" ]; then
         echo "❌ 클러스터가 선택되지 않았습니다. 스크립트를 종료합니다." >&2
-        exit 1
+        echo "" # Return empty string instead of exiting
+        return 0 # Exit the function successfully, but with an empty output
     fi
     echo "$selected_cluster"
 }
 
 # ECS 서비스 이름 입력
 get_ecs_service_name() {
-    echo "✨ ECS 서비스 이름을 입력하세요:" >&2
-    read -r service_name
-    if [ -z "$service_name" ]; then
-        echo "❌ 서비스 이름이 입력되지 않았습니다. 스크립트를 종료합니다." >&2
-        exit 1
-    fi
+    local service_name=""
+    while true; do
+        echo -n "✨ ECS 서비스 이름을 입력하세요: " >&2
+        read -r service_name
+
+        # Sanitize the input: remove special characters, keeping only alphanumeric, hyphens, and underscores
+        # The user mentioned '' which is often a replacement character for invalid UTF-8.
+        # This sed command will remove any character that is NOT a letter (a-zA-Z), number (0-9), hyphen (-), or underscore (_)
+        service_name=$(echo "$service_name" | LC_ALL=C sed 's/[^a-zA-Z0-9_-]//g')
+
+        if [ -z "$service_name" ]; then
+            echo "❌ 서비스 이름이 잘못되었습니다. 다시 입력해주세요." >&2
+        else
+            break
+        fi
+    done
     echo "$service_name"
 }
 
 # ECS 태스크 목록 가져오기 및 선택
 select_ecs_task() {
     local cluster_name="$1"
-    local service_name="$2"
+    local service_name_for_task_selection="$2" # Use a distinct name for the local variable
 
-    echo "🔍 '$cluster_name' 클러스터의 '$service_name' 서비스에서 'RUNNING' 상태의 EC2 태스크 목록을 가져오는 중..." >&2
-    local tasks_json=$(retry_command aws ecs list-tasks --cluster "$cluster_name" --service-name "$service_name" --desired-status RUNNING --query 'taskArns[]' | jq -r '.[]')
-
-    if [ -z "$tasks_json" ]; then
-        echo "❌ '$cluster_name' 클러스터의 '$service_name' 서비스에서 'RUNNING' 상태의 EC2 태스크를 찾을 수 없습니다." >&2
-        exit 1
-    fi
-
+    local tasks_json=""
     local task_details=""
-    for task_arn in $tasks_json; do
-        local task_info=$(retry_command aws ecs describe-tasks --cluster "$cluster_name" --tasks "$task_arn" --query 'tasks[0]' | jq -r '{taskDefinitionArn, lastStatus, launchType, containerInstanceArn}')
-        local task_def_arn=$(echo "$task_info" | jq -r '.taskDefinitionArn')
-        local task_def_name=$(echo "$task_def_arn" | awk -F'/' '{print $NF}' | awk -F':' '{print $1}')
-        local last_status=$(echo "$task_info" | jq -r '.lastStatus')
-        local launch_type=$(echo "$task_info" | jq -r '.launchType')
+    local selected_task_arn=""
 
-        # Fargate 태스크 제외
-        if [ "$launch_type" == "EC2" ]; then
-            task_details+="$task_arn | TaskDef: $task_def_name | Status: $last_status\n"
+    while true; do
+        echo "🔍 '$cluster_name' 클러스터의 '$service_name_for_task_selection' 서비스에서 'RUNNING' 상태의 EC2 태스크 목록을 가져오는 중..." >&2
+        tasks_json=$(retry_command aws ecs list-tasks --cluster "$cluster_name" --service-name "$service_name_for_task_selection" --desired-status RUNNING --query 'taskArns[]' | jq -r '.[]')
+
+        if [ -z "$tasks_json" ]; then
+            echo "❌ 서비스 이름 '$service_name_for_task_selection' 에 해당하는 'RUNNING' 상태의 EC2 태스크를 찾을 수 없습니다. 서비스 이름을 다시 입력해주세요." >&2
+            service_name_for_task_selection=$(get_ecs_service_name) # Get a new service name and update the local variable
+            continue # Continue the loop to try again with the new service name
         fi
+
+        task_details=""
+        for task_arn in $tasks_json; do
+            local task_info=$(retry_command aws ecs describe-tasks --cluster "$cluster_name" --tasks "$task_arn" --query 'tasks[0]' | jq -r '{taskDefinitionArn, lastStatus, launchType, containerInstanceArn}')
+            local task_def_arn=$(echo "$task_info" | jq -r '.taskDefinitionArn')
+            local task_def_name=$(echo "$task_def_arn" | awk -F'/' '{print $NF}' | awk -F':' '{print $1}')
+            local last_status=$(echo "$task_info" | jq -r '.lastStatus')
+            local launch_type=$(echo "$task_info" | jq -r '.launchType')
+
+            # Fargate 태스크 제외
+            if [ "$launch_type" == "EC2" ]; then
+                task_details+="$task_arn | TaskDef: $task_def_name | Status: $last_status\n"
+            fi
+        done
+
+        if [ -z "$task_details" ]; then
+            echo "❌ 서비스 이름 '$service_name_for_task_selection' 에 해당하는 'RUNNING' 상태의 EC2 태스크를 찾을 수 없습니다. 서비스 이름을 다시 입력해주세요." >&2
+            service_name_for_task_selection=$(get_ecs_service_name) # Get a new service name and update the local variable
+            continue # Continue the loop to try again with the new service name
+        fi
+
+        echo "✨ EC2 태스크를 선택하세요 (TaskDef, Status 정보 포함):" >&2
+        local selected_task_line=$(echo -e "$task_details" | fzf --prompt="태스크 선택 > ")
+
+        if [ -z "$selected_task_line" ]; then
+            echo "❌ 태스크가 선택되지 않았습니다. 스크립트를 종료합니다." >&2
+            echo "" # Return empty string instead of exiting
+            return 0 # Exit the function successfully, but with an empty output
+        fi
+
+        # Extract the ARN, ensuring no leading/trailing whitespace or extra characters
+        selected_task_arn=$(echo "$selected_task_line" | awk -F'|' '{print $1}' | xargs) # Use awk with pipe delimiter and xargs to trim whitespace
+
+        if [ -z "$selected_task_arn" ]; then
+            echo "❌ 선택된 태스크에서 유효한 ARN을 추출할 수 없습니다. 스크립트를 종료합니다." >&2
+            echo "" # Return empty string instead of exiting
+            return 0 # Exit the function successfully, but with an empty output
+        fi
+        break # Break the loop if a valid task is selected
     done
-
-    if [ -z "$task_details" ]; then
-        echo "❌ '$cluster_name' 클러스터의 '$service_name' 서비스에서 'RUNNING' 상태의 EC2 태스크를 찾을 수 없습니다." >&2
-        exit 1
-    fi
-
-    echo "✨ EC2 태스크를 선택하세요 (TaskDef, Status 정보 포함):" >&2
-    local selected_task_line=$(echo -e "$task_details" | fzf --prompt="태스크 선택 > ")
-
-    if [ -z "$selected_task_line" ]; then
-        echo "❌ 태스크가 선택되지 않았습니다. 스크립트를 종료합니다." >&2
-        exit 1
-    fi
-
-    # Extract the ARN, ensuring no leading/trailing whitespace or extra characters
-    local selected_task_arn=$(echo "$selected_task_line" | awk -F'|' '{print $1}' | xargs) # Use awk with pipe delimiter and xargs to trim whitespace
-
-    if [ -z "$selected_task_arn" ]; then
-        echo "❌ 선택된 태스크에서 유효한 ARN을 추출할 수 없습니다. 스크립트를 종료합니다." >&2
-        exit 1
-    fi
-
     echo "$selected_task_arn"
 }
 
@@ -231,6 +253,23 @@ get_ec2_instance_id() {
     echo "$ec2_instance_id"
 }
 
+# 선택된 태스크의 컨테이너 ID 추출
+get_container_id() {
+    local cluster_name="$1"
+    local task_arn="$2"
+
+    echo "🔍 선택된 태스크에서 컨테이너 ID를 추출하는 중..." >&2
+    local container_id=$(retry_command aws ecs describe-tasks --cluster "$cluster_name" --tasks "$task_arn" --query 'tasks[0].containers[0].runtimeId' | jq -r '.')
+
+    if [ -z "$container_id" ] || [ "$container_id" == "null" ]; then
+        echo "❌ 선택된 태스크에서 컨테이너 ID를 찾을 수 없습니다." >&2
+        # Do not exit here, as the script might still be useful with just EC2 instance ID
+        echo ""
+        return 0
+    fi
+    echo "$container_id"
+}
+
 # 클립보드에 복사
 copy_to_clipboard() {
     local text="$1"
@@ -252,6 +291,9 @@ if [ -z "$AWS_VAULT_PROFILE" ] && [[ "$1" != "--profile-selected" ]]; then
     check_prerequisites
     profiles=$(get_aws_profiles)
     selected_profile=$(select_profile "$profiles")
+    if [ -z "$selected_profile" ]; then
+        exit 1
+    fi
     echo "🚀 $selected_profile 프로필로 AWS 세션을 시작합니다. (SSO 인증이 필요할 수 있습니다.)" >&2
     exec aws-vault exec "$selected_profile" -- "$0" --profile-selected "$selected_profile" "$@"
 fi
@@ -267,15 +309,29 @@ echo "✅ AWS 세션이 $AWS_VAULT_PROFILE 프로필로 시작되었습니다." 
 
 clusters=$(get_ecs_clusters)
 selected_cluster=$(select_ecs_cluster "$clusters")
+if [ -z "$selected_cluster" ]; then
+    exit 1
+fi
+if [ -z "$selected_cluster" ]; then
+    exit 1
+fi
 echo "✅ 선택된 클러스터: $selected_cluster" >&2
 
 service_name=$(get_ecs_service_name)
 echo "✅ 입력된 서비스 이름: $service_name" >&2
 
 selected_task_arn=$(select_ecs_task "$selected_cluster" "$service_name")
+if [ -z "$selected_task_arn" ]; then
+    exit 1
+fi
 echo "✅ 선택된 태스크 ARN: $selected_task_arn" >&2
 
 ec2_instance_id=$(get_ec2_instance_id "$selected_cluster" "$selected_task_arn")
+container_id=$(get_container_id "$selected_cluster" "$selected_task_arn")
+
+if [ -n "$container_id" ]; then
+    echo "✅ 추출된 컨테이너 ID: $container_id" >&2
+fi
 echo "✅ 추출된 EC2 인스턴스 ID: $ec2_instance_id" >&2
 
 copy_to_clipboard "$ec2_instance_id"
