@@ -76,8 +76,7 @@ retry_command() {
             return 0
         fi
         n=$((n+1))
-        echo "⚠️ 명령어 실패 (재시도 $n/$MAX_RETRIES): $cmd" >&2
-        echo "$stderr_output" >&2 # Print captured stderr
+        # Silent retry, do not print "⚠️ 명령어 실패..."
         sleep "$RETRY_DELAY"
     done
     echo "❌ 명령어 $cmd 가 $MAX_RETRIES 번 시도 후에도 실패했습니다." >&2
@@ -119,7 +118,6 @@ select_profile() {
 
 # ECS 클러스터 목록 가져오기
 get_ecs_clusters() {
-    echo "🔍 ECS 클러스터 목록을 가져오는 중..." >&2
     local clusters_json=$(retry_command aws ecs list-clusters --query 'clusterArns[]' | jq -r '.[]')
 
     if [ -z "$clusters_json" ]; then
@@ -156,9 +154,6 @@ get_ecs_service_name() {
         echo -n "✨ ECS 서비스 이름을 입력하세요: " >&2
         read -r service_name
 
-        # Sanitize the input: remove special characters, keeping only alphanumeric, hyphens, and underscores
-        # The user mentioned '' which is often a replacement character for invalid UTF-8.
-        # This sed command will remove any character that is NOT a letter (a-zA-Z), number (0-9), hyphen (-), or underscore (_)
         service_name=$(echo "$service_name" | LC_ALL=C sed 's/[^a-zA-Z0-9_-]//g')
 
         if [ -z "$service_name" ]; then
@@ -180,7 +175,6 @@ select_ecs_task() {
     local selected_task_arn=""
 
     while true; do
-        echo "🔍 '$cluster_name' 클러스터의 '$service_name_for_task_selection' 서비스에서 'RUNNING' 상태의 EC2 태스크 목록을 가져오는 중..." >&2
         tasks_json=$(retry_command aws ecs list-tasks --cluster "$cluster_name" --service-name "$service_name_for_task_selection" --desired-status RUNNING --query 'taskArns[]' | jq -r '.[]')
 
         if [ -z "$tasks_json" ]; then
@@ -236,7 +230,6 @@ get_ec2_instance_id() {
     local cluster_name="$1"
     local task_arn="$2"
 
-    echo "🔍 선택된 태스크에서 EC2 인스턴스 ID를 추출하는 중..." >&2
     local container_instance_arn=$(retry_command aws ecs describe-tasks --cluster "$cluster_name" --tasks "$task_arn" --query 'tasks[0].containerInstanceArn' | jq -r '.')
 
     if [ -z "$container_instance_arn" ] || [ "$container_instance_arn" == "null" ]; then
@@ -258,11 +251,9 @@ get_container_id() {
     local cluster_name="$1"
     local task_arn="$2"
 
-    echo "🔍 선택된 태스크에서 컨테이너 ID를 추출하는 중..." >&2
     local container_id=$(retry_command aws ecs describe-tasks --cluster "$cluster_name" --tasks "$task_arn" --query 'tasks[0].containers[0].runtimeId' | jq -r '.')
 
     if [ -z "$container_id" ] || [ "$container_id" == "null" ]; then
-        echo "❌ 선택된 태스크에서 컨테이너 ID를 찾을 수 없습니다." >&2
         # Do not exit here, as the script might still be useful with just EC2 instance ID
         echo ""
         return 0
@@ -278,14 +269,12 @@ copy_to_clipboard() {
     elif [[ "$OSTYPE" == "darwin"* ]]; then
         echo "$text" | pbcopy
     else
-        echo "🚫 지원되지 않는 운영체제입니다. 클립보드 복사 기능을 사용할 수 없습니다." >&2
-        echo "💡 인스턴스 ID: $text" >&2
+        # This case is handled in the summary
         return 1
     fi
-    echo "✅ '$text' 가 클립보드에 복사되었습니다." >&2
 }
 
-# 메인 로직
+# --- 메인 로직 ---
 # Check if we are already in an aws-vault session or if a profile was explicitly passed
 if [ -z "$AWS_VAULT_PROFILE" ] && [[ "$1" != "--profile-selected" ]]; then
     check_prerequisites
@@ -305,13 +294,10 @@ if [[ "$1" == "--profile-selected" ]]; then
 fi
 
 # aws-vault 세션 내에서 실행될 로직
-echo "✅ AWS 세션이 $AWS_VAULT_PROFILE 프로필로 시작되었습니다." >&2
+echo "✅ 선택된 프로필: $AWS_VAULT_PROFILE" >&2
 
 clusters=$(get_ecs_clusters)
 selected_cluster=$(select_ecs_cluster "$clusters")
-if [ -z "$selected_cluster" ]; then
-    exit 1
-fi
 if [ -z "$selected_cluster" ]; then
     exit 1
 fi
@@ -329,11 +315,24 @@ echo "✅ 선택된 태스크 ARN: $selected_task_arn" >&2
 ec2_instance_id=$(get_ec2_instance_id "$selected_cluster" "$selected_task_arn")
 container_id=$(get_container_id "$selected_cluster" "$selected_task_arn")
 
-if [ -n "$container_id" ]; then
-    echo "✅ 추출된 컨테이너 ID: $container_id" >&2
-fi
-echo "✅ 추출된 EC2 인스턴스 ID: $ec2_instance_id" >&2
-
+# 최종 결과 요약
+clear
 copy_to_clipboard "$ec2_instance_id"
 
-echo "🎉 작업이 완료되었습니다!" >&2
+echo "🎉 작업 완료! '$ec2_instance_id'가 클립보드에 복사되었습니다."
+echo
+echo "---"
+echo "[선택 요약 정보]"
+echo "• 프로필:     $AWS_VAULT_PROFILE"
+echo "• 클러스터:   $selected_cluster"
+echo "• 서비스:     $service_name"
+echo "• 인스턴스 ID: $ec2_instance_id"
+if [ -n "$container_id" ]; then
+    echo "• 컨테이너 ID: $container_id"
+fi
+echo "---"
+
+if [[ "$OSTYPE" != "linux-gnu"* ]] && [[ "$OSTYPE" != "darwin"* ]]; then
+    echo "🚫 지원되지 않는 운영체제입니다. 클립보드 복사 기능을 사용할 수 없습니다." >&2
+    echo "💡 인스턴스 ID: $ec2_instance_id" >&2
+fi
