@@ -1,25 +1,21 @@
 <!--
 Sync Impact Report:
-- Version change: None (initial creation) -> 0.1.0
+- Version change: 0.1.0 -> 0.2.0
 - List of modified principles:
-    - I. 명확한 목적과 단일 책임 (Clear Purpose and Single Responsibility)
-    - II. 안전한 AWS 자격 증명 관리 (Secure AWS Credential Management)
-    - III. 사용자 친화적인 인터랙션 (User-Friendly Interaction)
-    - IV. 견고한 데이터 처리 및 파싱 (Robust Data Processing and Parsing)
-    - V. 출력의 명확성과 클립보드 통합 (Clear Output and Clipboard Integration)
+    - II. 안전한 AWS 자격 증명 관리 -> II. 유연한 AWS 자격 증명 관리
 - Added sections:
-    - 기술 스택 및 도구 (Technology Stack & Tools)
-    - 개발 및 검토 프로세스 (Development & Review Process)
+    - VI. 쉘 스크립트 작성 규칙
+- Modified sections:
+    - 기술 스택 및 도구: 'granted' 추가
 - Removed sections: None
 - Templates requiring updates:
     - .specify/templates/plan-template.md: ⚠ pending (manual review needed for alignment with new principles)
     - .specify/templates/spec-template.md: ⚠ pending (manual review needed for alignment with new principles)
     - .specify/templates/tasks-template.md: ⚠ pending (manual review needed for alignment with new principles)
-    - .specify/templates/commands/*.md: ⚠ pending (manual review needed for outdated references)
     - README.md: ⚠ pending (manual review needed for runtime guidance)
 - Follow-up TODOs: None
 -->
-# ECS 인스턴스 파인더 Constitution
+# ecs-instance-finder 헌법
 
 ## 핵심 원칙
 
@@ -27,9 +23,9 @@ Sync Impact Report:
 각 스크립트 또는 함수는 명확하고 단일한 목적을 가져야 합니다. 복잡한 로직은 작은 함수로 분리하여 재사용성과 가독성을 높입니다.
 **근거**: 스크립트의 유지보수성을 향상시키고, 오류 발생 시 문제 해결을 용이하게 합니다.
 
-### II. 안전한 AWS 자격 증명 관리
-AWS 자격 증명은 `aws-vault`를 통해 안전하게 관리하고 사용해야 합니다. 스크립트 내에 하드코딩된 자격 증명은 허용되지 않습니다.
-**근거**: 보안 취약점을 방지하고, AWS 리소스에 대한 접근을 통제합니다.
+### II. 유연한 AWS 자격 증명 관리
+AWS 자격 증명은 `aws-vault` 또는 `granted`와 같은 검증된 도구를 통해 안전하게 관리하고 사용해야 합니다. 스크립트는 특정 도구에 종속되지 않고, 사용자가 선택한 자격 증명 관리 방식을 지원할 수 있도록 유연하게 설계되어야 합니다. 스크립트 내에 하드코딩된 자격 증명은 허용되지 않습니다.
+**근거**: 보안을 유지하면서 사용자의 다양한 개발 환경과 선택권을 존중합니다.
 
 ### III. 사용자 친화적인 인터랙션
 `fzf`를 활용하여 사용자에게 클러스터, 서비스, 태스크 선택 등 인터랙티브하고 직관적인 선택 환경을 제공해야 합니다.
@@ -39,14 +35,21 @@ AWS 자격 증명은 `aws-vault`를 통해 안전하게 관리하고 사용해�
 `jq`를 사용하여 AWS CLI 출력과 같은 JSON 데이터를 안정적으로 파싱하고 처리해야 합니다. 오류 처리 로직을 포함하여 예상치 못한 데이터 형식에 대비합니다.
 **근거**: 스크립트의 신뢰성을 확보하고, 데이터 처리 과정에서의 오류를 최소화합니다.
 
-### V. 출력의 명확성과 클립보드 통합
+### V. 명확한 출력과 클립보드 통합
 스크립트의 최종 출력은 사용자에게 필요한 정보를 명확하게 전달해야 합니다. 특히, 인스턴스 ID와 같은 핵심 정보는 클립보드에 자동으로 복사되어야 합니다.
 **근거**: 사용자의 편의성을 극대화하고, 수동 복사/붙여넣기 과정에서 발생할 수 있는 오류를 방지합니다.
+
+### VI. 쉘 스크립트 작성 규칙
+모든 쉘 스크립트는 다음 규칙을 준수하여 일관성과 안정성을 확보해야 합니다.
+*   **이식성**: 스크립트는 POSIX 표준을 최대한 준수하여 `bash` 환경에서 안정적으로 동작해야 합니다. macOS(`pbcopy`)와 Linux(`xclip`) 같이 OS에 따라 다른 명령어는 스크립트 내에서 자동으로 감지하고 분기 처리해야 합니다.
+*   **엄격한 오류 처리**: 스크립트 상단에는 `set -euo pipefail`을 선언하여, 오류 발생 시 즉시 실행을 중단하고 파이프라인의 모든 단계에서 오류를 감지해야 합니다.
+*   **가독성**: 변수명은 역할을 명확히 나타내도록 `UPPER_CASE`로 작성하고, 함수명은 `snake_case`로 작성합니다. 복잡한 로직이나 의도가 불분명한 코드에는 주석을 추가하여 다른 사람이 쉽게 이해할 수 있도록 돕습니다.
+*   **의존성 검사**: 스크립트 시작 시 `aws`, `jq`, `fzf` 등 필수 명령어의 존재 여부를 확인하고, 없을 경우 사용자에게 설치 방법을 안내하며 프로그램을 안전하게 종료해야 합니다.
 
 ## 기술 스택 및 도구
 
 *   **AWS CLI**: AWS 서비스와의 상호작용을 위한 공식 명령줄 인터페이스.
-*   **aws-vault**: AWS 자격 증명을 안전하게 저장하고 관리하기 위한 도구.
+*   **aws-vault / granted**: AWS 자격 증명을 안전하게 저장하고 관리하기 위한 도구.
 *   **fzf**: 인터랙티브 필터링 및 선택을 위한 명령줄 퍼지 파인더.
 *   **jq**: JSON 데이터를 처리하고 파싱하기 위한 명령줄 프로세서.
 *   **Bash**: 스크립트 실행 환경.
@@ -67,4 +70,4 @@ AWS 자격 증명은 `aws-vault`를 통해 안전하게 관리하고 사용해�
 복잡성은 반드시 정당화되어야 하며, 단순성을 추구합니다.
 런타임 개발 지침은 `README.md` 또는 별도의 `docs/` 디렉토리에서 제공될 수 있습니다.
 
-**버전**: 0.1.0 | **비준일**: 2025-11-14 | **최종 개정일**: 2025-11-14
+**버전**: 0.2.0 | **비준일**: 2025-11-14 | **최종 개정일**: 2025-11-17

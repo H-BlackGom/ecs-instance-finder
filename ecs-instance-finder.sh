@@ -1,4 +1,5 @@
 #!/bin/bash
+set -euo pipefail
 # set -x # Debugging output enabled
 
 # ECS 인스턴스 파인더 스크립트
@@ -10,18 +11,13 @@ RETRY_DELAY=2 # seconds
 
 # 함수 정의
 
-# 필수 도구 설치 여부 확인
-check_prerequisites() {
+# 필수 핵심 도구 설치 여부 확인
+check_core_dependencies() {
     local missing_tools=()
 
     # fzf
     if ! command -v fzf &> /dev/null; then
         missing_tools+=("fzf")
-    fi
-
-    # aws-vault
-    if ! command -v aws-vault &> /dev/null; then
-        missing_tools+=("aws-vault")
     fi
 
     # jq
@@ -53,6 +49,30 @@ check_prerequisites() {
         echo "❌ 다음 필수 도구가 설치되어 있지 않습니다: ${missing_tools[*]}" >&2
         echo "💡 도구를 설치한 후 다시 시도해 주세요." >&2
         exit 1
+    fi
+}
+
+# 인증 도구 감지
+detect_auth_tools() {
+    local vault_found=false
+    local assume_found=false
+
+    if command -v aws-vault &> /dev/null; then
+        vault_found=true
+    fi
+
+    if command -v assume &> /dev/null; then
+        assume_found=true
+    fi
+
+    if $vault_found && $assume_found; then
+        echo "both"
+    elif $vault_found; then
+        echo "vault"
+    elif $assume_found; then
+        echo "assume"
+    else
+        echo "none"
     fi
 }
 
@@ -275,64 +295,123 @@ copy_to_clipboard() {
 }
 
 # --- 메인 로직 ---
-# Check if we are already in an aws-vault session or if a profile was explicitly passed
-if [ -z "$AWS_VAULT_PROFILE" ] && [[ "$1" != "--profile-selected" ]]; then
-    check_prerequisites
+
+run_main_logic() {
+    # This is the part of the script that runs after authentication
+    echo "✅ 인증 완료. 메인 로직을 실행합니다." >&2
+
+    local selected_cluster
+    local service_name
+    local selected_task_arn
+    local ec2_instance_id
+    local container_id
+
+    clusters=$(get_ecs_clusters)
+    selected_cluster=$(select_ecs_cluster "$clusters")
+    if [ -z "$selected_cluster" ]; then
+        exit 1
+    fi
+    echo "✅ 선택된 클러스터: $selected_cluster" >&2
+
+    service_name=$(get_ecs_service_name)
+    echo "✅ 입력된 서비스 이름: $service_name" >&2
+
+    selected_task_arn=$(select_ecs_task "$selected_cluster" "$service_name")
+    if [ -z "$selected_task_arn" ]; then
+        exit 1
+    fi
+    echo "✅ 선택된 태스크 ARN: $selected_task_arn" >&2
+
+    ec2_instance_id=$(get_ec2_instance_id "$selected_cluster" "$selected_task_arn")
+    container_id=$(get_container_id "$selected_cluster" "$selected_task_arn")
+
+    # 최종 결과 요약
+    clear
+    copy_to_clipboard "$ec2_instance_id"
+
+    echo "🎉 작업 완료! '$ec2_instance_id'가 클립보드에 복사되었습니다."
+    echo
+    echo "---"
+    echo "[선택 요약 정보]"
+    echo "• 프로필:     ${AWS_PROFILE:-${AWS_VAULT_PROFILE:-Unknown}}"
+    echo "• 클러스터:   $selected_cluster"
+    echo "• 서비스:     $service_name"
+    echo "• 인스턴스 ID: $ec2_instance_id"
+    if [ -n "$container_id" ]; then
+        echo "• 컨테이너 ID: $container_id"
+    fi
+    echo "---"
+
+    if [[ "$OSTYPE" != "linux-gnu"* ]] && [[ "$OSTYPE" != "darwin"* ]]; then
+        echo "🚫 지원되지 않는 운영체제입니다. 클립보드 복사 기능을 사용할 수 없습니다." >&2
+        echo "💡 인스턴스 ID: $ec2_instance_id" >&2
+    fi
+}
+
+main() {
+    # If we are in an internal run, skip auth and proceed to main logic
+    if [[ "${1:-}" == "--internal-run" ]]; then
+        shift
+        run_main_logic
+        exit 0
+    fi
+
+    check_core_dependencies
+
+    local auth_tool=""
+    local auth_tool_status
+    auth_tool_status=$(detect_auth_tools)
+
+    case "$auth_tool_status" in
+        "vault")
+            echo "ℹ️ aws-vault가 감지되었습니다." >&2
+            auth_tool="aws-vault"
+            ;;
+        "assume")
+            echo "ℹ️ granted (assume)가 감지되었습니다." >&2
+            auth_tool="granted"
+            ;;
+        "both")
+            selected_tool=$(printf "aws-vault\ngranted" | fzf --prompt="사용할 인증 도구를 선택하세요 > ")
+            if [ -z "$selected_tool" ]; then
+                echo "❌ 도구가 선택되지 않았습니다. 스크립트를 종료합니다." >&2
+                exit 1
+            fi
+            auth_tool=$selected_tool
+            ;;
+        "none")
+            echo "❌ 인증 도구(aws-vault 또는 assume)를 찾을 수 없습니다." >&2
+            echo "💡 aws-vault 또는 granted를 설치한 후 다시 시도해 주세요." >&2
+            exit 1
+            ;;
+    esac
+
+    local profiles
     profiles=$(get_aws_profiles)
+
+    local selected_profile
     selected_profile=$(select_profile "$profiles")
     if [ -z "$selected_profile" ]; then
         exit 1
     fi
-    echo "🚀 $selected_profile 프로필로 AWS 세션을 시작합니다. (SSO 인증이 필요할 수 있습니다.)" >&2
-    exec aws-vault exec "$selected_profile" -- "$0" --profile-selected "$selected_profile" "$@"
-fi
 
-# If a profile was explicitly passed, use it
-if [[ "$1" == "--profile-selected" ]]; then
-    AWS_VAULT_PROFILE="$2" # Set AWS_VAULT_PROFILE from the argument
-    shift 2 # Remove --profile-selected and its value from arguments
-fi
+    if [[ "$auth_tool" == "aws-vault" ]]; then
+        echo "🚀 $selected_profile 프로필로 AWS 세션을 시작합니다. (aws-vault)" >&2
+        exec aws-vault exec "$selected_profile" -- "$0" --internal-run
+    elif [[ "$auth_tool" == "granted" ]]; then
+        echo "🚀 $selected_profile 프로필로 AWS 세션을 시작합니다. (granted)" >&2
+        set +e # Temporarily disable exit-on-error
+        # shellcheck disable=SC1090
+        . assume "$selected_profile"
+        local exit_code=$?
+        set -e # Re-enable exit-on-error
 
-# aws-vault 세션 내에서 실행될 로직
-echo "✅ 선택된 프로필: $AWS_VAULT_PROFILE" >&2
+        if [ $exit_code -ne 0 ]; then
+            echo "❌ 인증에 실패했습니다. 다시 시도해주세요." >&2
+            exit 1
+        fi
+        run_main_logic
+    fi
+}
 
-clusters=$(get_ecs_clusters)
-selected_cluster=$(select_ecs_cluster "$clusters")
-if [ -z "$selected_cluster" ]; then
-    exit 1
-fi
-echo "✅ 선택된 클러스터: $selected_cluster" >&2
-
-service_name=$(get_ecs_service_name)
-echo "✅ 입력된 서비스 이름: $service_name" >&2
-
-selected_task_arn=$(select_ecs_task "$selected_cluster" "$service_name")
-if [ -z "$selected_task_arn" ]; then
-    exit 1
-fi
-echo "✅ 선택된 태스크 ARN: $selected_task_arn" >&2
-
-ec2_instance_id=$(get_ec2_instance_id "$selected_cluster" "$selected_task_arn")
-container_id=$(get_container_id "$selected_cluster" "$selected_task_arn")
-
-# 최종 결과 요약
-clear
-copy_to_clipboard "$ec2_instance_id"
-
-echo "🎉 작업 완료! '$ec2_instance_id'가 클립보드에 복사되었습니다."
-echo
-echo "---"
-echo "[선택 요약 정보]"
-echo "• 프로필:     $AWS_VAULT_PROFILE"
-echo "• 클러스터:   $selected_cluster"
-echo "• 서비스:     $service_name"
-echo "• 인스턴스 ID: $ec2_instance_id"
-if [ -n "$container_id" ]; then
-    echo "• 컨테이너 ID: $container_id"
-fi
-echo "---"
-
-if [[ "$OSTYPE" != "linux-gnu"* ]] && [[ "$OSTYPE" != "darwin"* ]]; then
-    echo "🚫 지원되지 않는 운영체제입니다. 클립보드 복사 기능을 사용할 수 없습니다." >&2
-    echo "💡 인스턴스 ID: $ec2_instance_id" >&2
-fi
+main "$@"
